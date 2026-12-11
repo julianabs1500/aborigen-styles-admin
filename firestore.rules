@@ -1,0 +1,60 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // El UID no se puede falsificar. No se usa el campo "admin" de users/ porque lo podría escribir otra persona
+    // si las reglas anteriores lo permitían.
+    function isAdmin() {
+      return request.auth != null && request.auth.uid in ['Zkn1jf9dwaZwPPshVXxoUBj5XpT2'];
+    }
+    function isMe(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // Catálogo: lo ve todo el mundo, lo cambia solo el administrador
+    match /productos/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+
+      match /comentarios/{comentario} {
+        allow read: if true;
+        allow create: if request.auth != null
+                      && request.resource.data.keys().hasOnly(['autor', 'fecha', 'comentario', 'id'])
+                      && request.resource.data.comentario is string
+                      && request.resource.data.comentario.size() <= 2000;
+        allow update, delete: if isAdmin();
+      }
+    }
+    match /styles/{id}             { allow read: if true; allow write: if isAdmin(); }
+    match /designCollection/{id}   { allow read: if true; allow write: if isAdmin(); }
+    match /categorias/{id}         { allow read: if true; allow write: if isAdmin(); }
+    match /categoriasTuPrenda/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /genero/{id}             { allow read: if true; allow write: if isAdmin(); }
+    match /sizes/{id}              { allow read: if true; allow write: if isAdmin(); }
+    match /orderby/{id}            { allow read: if true; allow write: if isAdmin(); }
+    match /formasPago/{id}         { allow read: if true; allow write: if isAdmin(); }
+
+    // Clientes: cada uno ve y edita lo suyo, y nadie puede nombrarse administrador
+    match /users/{uid} {
+      allow read: if isMe(uid) || isAdmin();
+      allow create: if isMe(uid) && !('admin' in request.resource.data);
+      allow update: if isMe(uid) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['admin']);
+
+      match /carrito/{id} {
+        allow read, write: if isMe(uid);
+      }
+      // Los pedidos los crea la función de Stripe cuando se ha cobrado. El cliente solo los consulta
+      match /pedidos/{id} {
+        allow read: if isMe(uid);
+      }
+    }
+
+    // El administrador ve los pedidos de todos (también los de invitados) y solo puede cambiar el estado
+    match /{path=**}/pedidos/{id} {
+      allow read: if isAdmin();
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado']);
+    }
+
+    // Todo lo demás (por ejemplo "checkouts") queda cerrado
+  }
+}

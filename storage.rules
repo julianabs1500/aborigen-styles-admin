@@ -1,0 +1,22 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAdmin() {
+      return request.auth != null && request.auth.uid in ['Zkn1jf9dwaZwPPshVXxoUBj5XpT2'];
+    }
+    function isImage(mb) {
+      return request.resource.size < mb * 1024 * 1024 && request.resource.contentType.matches('image/(png|jpeg|webp)');
+    }
+
+    match /productos/{file}        { allow read: if true; allow write: if isAdmin(); }
+    match /modelos3d/{file=**}     { allow read: if true; allow write: if isAdmin(); }
+    match /styles/{file=**}        { allow read: if true; allow write: if isAdmin(); }
+    match /cateforias/{file=**}    { allow read: if true; allow write: if isAdmin(); }
+    match /videos/{file=**}        { allow read: if true; allow write: if isAdmin(); }
+
+    // Fotos de perfil y diseños subidos desde la tienda Ionic. Los de la web nueva los guarda la función
+    match /usersImg/{file}   { allow get: if request.auth != null; allow create: if request.auth != null && isImage(10); }
+    match /vistas/{file}     { allow get: if request.auth != null; allow create: if request.auth != null && isImage(16); }
+    match /estampados/{file} { allow get: if request.auth != null; allow create: if request.auth != null && isImage(16); }
+  }
+}
